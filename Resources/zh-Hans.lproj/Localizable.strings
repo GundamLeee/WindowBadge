@@ -1,0 +1,16 @@
+"waiting" = "等待展开";
+"alreadyRunning" = "窗口角标已有其他版本在运行";
+"quitFirst" = "请先退出其他版本，避免重复显示角标。";
+"grant" = "授权辅助功能以预读坐标…";
+"allowed" = "已授权 · ";
+"pause" = "暂停显示";
+"resume" = "恢复显示";
+"quit" = "退出窗口角标";
+"cached" = "预读完成 · 确认后飞入";
+"direct" = "确认后获取坐标";
+"fallback" = "停稳后显示";
+"running" = "WindowBadge %@ · 运行中";
+"paused" = "WindowBadge %@ · 已暂停";
+"count" = "上次显示 %ld 个角标";
+"size" = "图标大小  %ld pt";
+"latency" = "确认到提交动画  %ld ms";

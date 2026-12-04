@@ -1,0 +1,16 @@
+"waiting" = "Waiting for Mission Control";
+"alreadyRunning" = "WindowBadge is already running";
+"quitFirst" = "Quit the other copy of WindowBadge before opening this one.";
+"grant" = "Enable Accessibility for early placement…";
+"allowed" = "Accessibility enabled · ";
+"pause" = "Pause Badges";
+"resume" = "Resume Badges";
+"quit" = "Quit WindowBadge";
+"cached" = "Preloaded";
+"direct" = "Read on entry";
+"fallback" = "Waited for layout";
+"running" = "WindowBadge %@ · Running";
+"paused" = "WindowBadge %@ · Paused";
+"count" = "Badges last shown: %ld";
+"size" = "Badge Size  %ld pt";
+"latency" = "Entry to animation submission: %ld ms";
