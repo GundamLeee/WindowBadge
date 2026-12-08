@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import QuartzCore
+import OSLog
 
 private func tr(_ key: String, _ args: CVarArg...) -> String {
   String(format: NSLocalizedString(key, comment: ""), locale: Locale.current, arguments: args)
@@ -318,7 +319,10 @@ struct Reentry {
   }
 }
 @MainActor final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
-  let reader = Reader()
+  private let log = Logger(subsystem: "io.github.GundamLeee.WindowBadge", category: "Recovery")
+  var reader = Reader()
+  private var missedChecks = 0
+  private var rebuiltThisEntry = false
   var status: NSStatusItem!
   var enabled = true
   var surfaces = [Canvas]()
@@ -386,6 +390,9 @@ struct Reentry {
     nc.addObserver(
       self, selector: #selector(changed(_:)), name: NSWorkspace.didLaunchApplicationNotification,
       object: nil)
+    for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+      nc.addObserver(self, selector: #selector(woke), name: name, object: nil)
+    }
     started = CACurrentMediaTime()
     tick()
     if testing {
@@ -456,11 +463,56 @@ struct Reentry {
   @objc func resetScreens() {
     let screens = NSScreen.screens.map(\.frame)
     guard screens != surfaces.map(\.frame) else { return }
-    hide()
-    for c in surfaces { c.orderOut(nil) }
-    surfaces = screens.map { Canvas(frame: $0) }
     resetSession()
+    surfaces = screens.map { Canvas(frame: $0) }
   }
+
+  @objc func woke() {
+    // The display bounds can be identical even when the old panel is unusable.
+    resetSession()
+    reader = Reader()
+    origins.removeAll()
+    nextOrigin = 0
+    checkedTrust = -.infinity
+    surfaces = NSScreen.screens.map { Canvas(frame: $0.frame) }
+    log.notice("Wake: refreshed display panels and window manager connection")
+    tick()
+  }
+
+  func checkPanels(at now: Double) {
+    guard visible, !escaped, let id = gate.session, now >= checkPanelAt else { return }
+    checkPanelAt = now + 0.12
+    let missing = surfaces.filter { panel in
+      guard !(panel.plane.sublayers ?? []).isEmpty else { return false }
+      return !panel.isVisible || !reader.activeIDs.contains(UInt32(clamping: panel.windowNumber))
+    }
+    guard !missing.isEmpty else {
+      missedChecks = 0
+      return
+    }
+    missedChecks += 1
+    if missedChecks < 3 {
+      for panel in missing { panel.orderFrontRegardless() }
+      return
+    }
+    // Limit allocations when the system keeps an overlay offscreen.
+    guard !rebuiltThisEntry else {
+      if missedChecks == 3 { log.error("Panel still missing after recovery") }
+      return
+    }
+    guard reader.committed() == id, reader.strip == stripID else { return }
+    rebuiltThisEntry = true
+    let frames = prepared
+    let verification = checkAt
+    hide()
+    surfaces = NSScreen.screens.map { Canvas(frame: $0.frame) }
+    prepare(frames)
+    for badge in shown.values { badge.animations.removeAll() }
+    play()
+    checkAt = verification
+    log.notice("Recreated overlay after three missed visibility checks")
+  }
+
   func resetSession() {
     if let monitor {
       NSEvent.removeMonitor(monitor)
@@ -473,6 +525,7 @@ struct Reentry {
     axSeen = false
     lastRead = -Double.infinity
     gate = Gate()
+    rebuiltThisEntry = false
   }
   func cancelEntry() {
     guard stripID != nil, !escaped else { return }
@@ -492,6 +545,7 @@ struct Reentry {
     CATransaction.commit()
     shown.removeAll(keepingCapacity: true)
     visible = false
+    missedChecks = 0
     checkAt = 0
     prepared.removeAll(keepingCapacity: true)
   }
@@ -522,6 +576,7 @@ struct Reentry {
     guard gate.session != nil, !escaped, !visible, !shown.isEmpty else { return }
     let remaining = max(0, min(0.220, confirmedAt + 0.220 - CACurrentMediaTime()))
     visible = true
+    checkPanelAt = CACurrentMediaTime() + 0.12
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     for badge in shown.values { badge.play(remaining: remaining) }
@@ -587,6 +642,7 @@ struct Reentry {
     }
     if let id, gate.session == nil {
       gate.reset(id, at: now)
+      rebuiltThisEntry = false
       confirmedAt = now
       if testing { print("confirm ms", Int((now - started) * 1000), "preloaded", shown.count) }
     }
@@ -595,6 +651,10 @@ struct Reentry {
         if missingSince == nil { missingSince = now }
         if now - (missingSince ?? now) < 0.055 { return }
         hide()
+        if let id {
+          gate.reset(id, at: now)
+          log.notice("Accessibility targets disappeared, waiting for stable layout")
+        }
         axSeen = false
         lastRead = -.infinity
         return
@@ -602,14 +662,6 @@ struct Reentry {
       if !displays.isEmpty {
         missingSince = nil
         axSeen = true
-        if visible && now >= checkPanelAt {
-          checkPanelAt = now + 0.12
-          for c in surfaces where !(c.plane.sublayers ?? []).isEmpty {
-            if !c.isVisible || !reader.activeIDs.contains(UInt32(clamping: c.windowNumber)) {
-              c.orderFrontRegardless()
-            }
-          }
-        }
         if !visible && shown.isEmpty
           && (now - lastRead > 0.035 || (id != nil && lastRead < confirmedAt))
         {
@@ -631,6 +683,7 @@ struct Reentry {
       return
     }
     if visible {
+      checkPanels(at: now)
       // Check once after the animation, e.g. one app with windows on different Spaces.
       if checkAt > 0 && now >= checkAt {
         checkAt = 0
@@ -652,7 +705,6 @@ struct Reentry {
       }
       return
     }
-    if trusted && missingSince != nil { return }
     if let frames = gate.ready(now, read: reader.snapshot), reader.committed() == id {
       entryReport = ""
       method = tr("fallback")

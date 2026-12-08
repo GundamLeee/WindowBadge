@@ -17,6 +17,8 @@ Requires **macOS 27 or later** and an **Apple silicon** Mac. The menu follows yo
 3. Allow **WindowBadge** in System Settings → Privacy & Security → Accessibility. On some versions, the panel is called Device Control & Data Access. If you used the earlier Chinese build, the new app needs its own permission.
 4. Open Mission Control. Choose **32, 40, 48, or 56 pt** in the menu to adjust badge size. The default is 40 pt.
 
+**After an update**, if badges appear late or the entry animation is missing, macOS may still show the previous build’s Accessibility permission as enabled. Select WindowBadge in Accessibility, click **−** to remove its permission entry, then click **+** to add `/Applications/WindowBadge.app` and enable it again.
+
 The downloadable app is ad-hoc signed and has not been notarized by Apple. macOS may block it on first launch. You can also [build it locally](#build-from-source).
 
 <img src="docs/menu-en.png" width="440" alt="WindowBadge menu with Pause Badges, four sizes and Quit WindowBadge">

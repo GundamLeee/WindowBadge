@@ -36,3 +36,13 @@ agent.cancelEntry()
 precondition(agent.escaped && agent.shown.isEmpty && !agent.visible)
 print(
   "PASS", chinese ? "zh-Hans" : "en", "menu, fallback, hidden preloading, cancellation and reentry")
+
+// Wake must refresh the panel even if the display has exactly the same bounds.
+agent.resetSession()
+let original = agent.surfaces[0]
+let previousReader = agent.reader
+agent.enabled = false
+agent.woke()
+precondition(agent.reader !== previousReader && agent.surfaces[0] !== original)
+precondition(!agent.visible && !agent.enabled && agent.timer == nil)
+print("PASS wake rebuild with unchanged display bounds and paused state")
